@@ -120,7 +120,7 @@ RSpec.describe RedmineExtendedApi::ProxyApp do
   describe '#call' do
     let(:env) { { 'PATH_INFO' => '/extended_api/issues.json' } }
     let(:rewritten_env) { { 'PATH_INFO' => '/issues.json' } }
-    let(:request) { double('Request', path: '/issues.json', request_method: 'GET') }
+    let(:request) { double('Request', path: '/issues.json', path_info: '/issues.json', request_method: 'GET') }
     let(:routes) { double('Routes') }
     let(:rails_app) { double('RailsApp', routes: routes) }
 
@@ -164,10 +164,48 @@ RSpec.describe RedmineExtendedApi::ProxyApp do
       end
     end
 
+    context 'when Redmine runs from a sub-URI' do
+      let(:env) do
+        {
+          'REQUEST_METHOD' => 'GET',
+          'SCRIPT_NAME' => '/redmine/extended_api',
+          'PATH_INFO' => '/issues.json',
+          'QUERY_STRING' => ''
+        }
+      end
+      let(:route_params) { { controller: 'issues', action: 'index', format: 'json' } }
+      let(:response) { [200, { 'Content-Type' => 'application/json' }, ['{}']] }
+
+      before do
+        # Undo the stubs of the outer before block: use the real env rewriting and request.
+        allow(proxy_app).to receive(:rewrite_env).and_call_original
+        allow(proxy_app).to receive(:build_request).and_call_original
+
+        stub_const('IssuesController', Class.new do
+          def self.accept_api_auth?(action)
+            action.to_sym == :index
+          end
+        end)
+
+        # Routes are matched relative to the application root, so the relative URL root
+        # ("/redmine") must not be part of the path handed to recognize_path.
+        allow(routes).to receive(:recognize_path).with('/issues.json', method: 'GET').and_return(route_params)
+        allow(rails_app).to receive(:call).and_return(response)
+      end
+
+      it 'recognizes the route without the relative URL root and proxies the request' do
+        status, headers, = proxy_app.call(env)
+
+        expect(routes).to have_received(:recognize_path).with('/issues.json', method: 'GET')
+        expect(status).to eq(200)
+        expect(headers).to include('X-Redmine-Extended-API' => 'native')
+      end
+    end
+
     context 'when requesting the roles show endpoint and the controller exposes accept_api_auth?' do
       let(:env) { { 'PATH_INFO' => '/extended_api/roles/3.json' } }
       let(:rewritten_env) { { 'PATH_INFO' => '/roles/3.json' } }
-      let(:request) { double('Request', path: '/roles/3.json', request_method: 'GET') }
+      let(:request) { double('Request', path: '/roles/3.json', path_info: '/roles/3.json', request_method: 'GET') }
       let(:route_params) { { controller: 'roles', action: 'show', format: 'json', id: '3' } }
       let(:response) { [200, { 'Content-Type' => 'application/json' }, ['{"role":{}}']] }
 
@@ -200,7 +238,7 @@ RSpec.describe RedmineExtendedApi::ProxyApp do
     context 'when requesting the roles show endpoint and the controller exposes accept_api_auth_actions' do
       let(:env) { { 'PATH_INFO' => '/extended_api/roles/3.json' } }
       let(:rewritten_env) { { 'PATH_INFO' => '/roles/3.json' } }
-      let(:request) { double('Request', path: '/roles/3.json', request_method: 'GET') }
+      let(:request) { double('Request', path: '/roles/3.json', path_info: '/roles/3.json', request_method: 'GET') }
       let(:route_params) { { controller: 'roles', action: 'show', format: 'json', id: '3' } }
       let(:response) { [200, { 'Content-Type' => 'application/json' }, ['{"role":{}}']] }
 
@@ -233,7 +271,7 @@ RSpec.describe RedmineExtendedApi::ProxyApp do
     context 'when the request uses XML format' do
       let(:env) { { 'PATH_INFO' => '/extended_api/issues.xml' } }
       let(:rewritten_env) { { 'PATH_INFO' => '/issues.xml' } }
-      let(:request) { double('Request', path: '/issues.xml', request_method: 'GET') }
+      let(:request) { double('Request', path: '/issues.xml', path_info: '/issues.xml', request_method: 'GET') }
       let(:route_params) { { controller: 'issues', action: 'index', format: 'xml' } }
       let(:response) { [200, { 'Content-Type' => 'application/xml' }, ['<issues/>']] }
 
@@ -286,7 +324,7 @@ RSpec.describe RedmineExtendedApi::ProxyApp do
     context 'when the request omits an API format' do
       let(:env) { { 'PATH_INFO' => '/extended_api/issues' } }
       let(:rewritten_env) { { 'PATH_INFO' => '/issues' } }
-      let(:request) { double('Request', path: '/issues', request_method: 'GET') }
+      let(:request) { double('Request', path: '/issues', path_info: '/issues', request_method: 'GET') }
 
       before do
         stub_const('IssuesController', Class.new do
