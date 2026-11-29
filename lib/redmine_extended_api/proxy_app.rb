@@ -71,8 +71,11 @@ module RedmineExtendedApi
           (request.request_method_symbol || :get).to_s.upcase
         end
 
+      # Use PATH_INFO (without SCRIPT_NAME): the route set matches paths relative to the
+      # application root. request.path includes the relative URL root (e.g. "/redmine"),
+      # which would never match when Redmine runs from a sub-URI.
       Rails.application.routes.recognize_path(
-        request.path,
+        request.path_info,
         method: method_str
       )
     rescue StandardError
