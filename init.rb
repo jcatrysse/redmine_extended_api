@@ -29,6 +29,7 @@ require_relative 'lib/redmine_extended_api/sprintly/wiki_social'
 require_relative 'lib/redmine_extended_api/sprintly/wiki_blocks'
 require_relative 'lib/redmine_extended_api/sprintly/app_data'
 require_relative 'lib/redmine_extended_api/sprintly/attachment_downloads'
+require_relative 'lib/redmine_extended_api/sprintly/api_tokens'
 
 Redmine::Plugin.register :redmine_extended_api do
   name 'Redmine Extended API'
@@ -97,3 +98,7 @@ User.prepend RedmineExtendedApi::Sprintly::AppData::UserPatch
 # SPR-540: SVG/HTML/XML attachments are downloaded as application/octet-stream, so a client that
 # opens the bytes as a same-origin blob: cannot render them as a document.
 AttachmentsController.prepend RedmineExtendedApi::Sprintly::AttachmentDownloads::ControllerPatch
+
+# SPR-4696: personal API tokens — their projects narrow permission checks and visibility queries.
+User.prepend RedmineExtendedApi::Sprintly::ApiTokens::UserPatch
+Project.singleton_class.prepend RedmineExtendedApi::Sprintly::ApiTokens::ProjectClassPatch

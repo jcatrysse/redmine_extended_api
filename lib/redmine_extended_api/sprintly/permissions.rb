@@ -39,6 +39,7 @@ module RedmineExtendedApi
         chat.view chat.send chat.edit_own chat.delete_own chat.attach chat.create_channel
         chat.rename_channel chat.join_channel chat.invite chat.create_dm
         gists.view gists.create gists.edit gists.delete
+        api.tokens
       ].freeze
 
       # The core Redmine permissions each SPA permission switches on. Sections, reports, chat
