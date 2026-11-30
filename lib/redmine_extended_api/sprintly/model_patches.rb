@@ -61,7 +61,9 @@ module RedmineExtendedApi
 
           roles = Access.global_roles_for(self)
           roles |= self.roles.to_a | [builtin_role] unless sprintly_global_only?(action)
-          roles.any? { |role| role.allowed_to?(action) && (block ? yield(role, self) : true) }
+          # SPR-4696: under an API token (core's OAuth scope) the role answers only for what the
+          # token was given, as core's own global check does (`try`: Redmine 6 has no OAuth scope).
+          roles.any? { |role| role.allowed_to?(action, try(:oauth_scope)) && (block ? yield(role, self) : true) }
         end
 
         private

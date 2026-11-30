@@ -31,6 +31,13 @@ Rails.application.routes.draw do
     get    'app_config(.:format)', action: 'app_config'
   end
 
+  # SPR-4696: personal API tokens. Also reachable as /extended_api/sprintly/... .
+  scope 'sprintly', controller: 'sprintly_api_tokens' do
+    get    'api_tokens(.:format)', action: 'index'
+    post   'api_tokens(.:format)', action: 'create'
+    delete 'api_tokens/:id(.:format)', action: 'destroy', constraints: { id: /\d+/ }
+  end
+
   # SPR-523: watchers of a wiki page, which is named by `title` (a parameter).
   scope 'sprintly/projects/:project_id/wiki', controller: 'sprintly_wiki_watchers' do
     get    'watchers(.:format)', action: 'index'

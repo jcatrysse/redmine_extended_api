@@ -54,6 +54,7 @@ class SprintlyAccessController < ApplicationController
         out[member.project_id.to_s] = { role_ids: member.roles.map(&:id).uniq,
                                         permissions: Access.granted_permissions(user, permissions) }
       end
+      narrow_to_api_token(payload, user.try(:sprintly_api_token))
     end
     render json: { me: payload }
   end
@@ -193,6 +194,18 @@ class SprintlyAccessController < ApplicationController
   end
 
   private
+
+  # SPR-4696: asked with an API token, `me` answers what the token may do — the user's
+  # permissions ∩ the token's scopes, on the token's projects only.
+  def narrow_to_api_token(payload, token)
+    return unless token
+
+    scopes = Array(token.scopes)
+    payload[:api_token] = { id: token.id, scopes: scopes, project_ids: token.project_ids }
+    payload[:global][:permissions] &= scopes
+    payload[:projects].select! { |id, _| token.project_ids.nil? || token.project_ids.include?(id.to_i) }
+    payload[:projects].each_value { |entry| entry[:permissions] &= scopes }
+  end
 
   def require_initialized
     return true if Store.initialized?
