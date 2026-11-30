@@ -90,10 +90,25 @@ class SprintlyApiTokensTest < Redmine::ApiTest::Base
     assert_match(/not a member of: 3/, body['errors'].join)
   end
 
-  test 'the expiry date is required and at most a year away' do
-    [nil, 'soon', Date.current.iso8601, (Date.current + 366).iso8601].each do |date|
+  test 'an expiry date is between tomorrow and a year away' do
+    ['soon', Date.current.iso8601, (Date.current + 366).iso8601].each do |date|
       issue_token(expires_on: date)
       assert_response :unprocessable_entity, date.inspect
+    end
+    issue_token(expires_on: (Date.current + 365).iso8601)
+    assert_response :created
+  end
+
+  test 'a token may be made never to expire' do
+    body = issue_token(expires_on: nil)
+    assert_response :created
+    assert_nil body['api_token']['expires_on']
+    assert_equal false, body['api_token']['expired']
+    assert_nil SprintlyApiToken.last.expires_on
+
+    travel_to(Date.current + 2000) do
+      get '/sprintly/me.json', headers: bearer(body['api_token']['token'])
+      assert_response :success
     end
   end
 

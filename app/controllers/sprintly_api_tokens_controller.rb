@@ -5,7 +5,7 @@
 #   GET    /sprintly/api_tokens.json          → { "api_tokens": [token] }, own, not revoked, newest first;
 #                                               `?all=1` for an administrator: everyone's, with `user`
 #   POST   /sprintly/api_tokens.json          { "api_token": { "name", "scopes": [], "project_ids": [] | null,
-#                                               "expires_on": "YYYY-MM-DD" } }
+#                                               "expires_on": "YYYY-MM-DD" | null } } — null: never expires
 #                                             → 201 { "api_token": token + "token" } — the only time the
 #                                               token itself is shown; 422 { "errors": [] }
 #   DELETE /sprintly/api_tokens/:id.json      → 204; own, or anyone's for an administrator
@@ -34,6 +34,7 @@ class SprintlyApiTokensController < ApplicationController
     attrs = params.require(:api_token).permit(:name, :expires_on, :project_ids, scopes: [], project_ids: []).to_h.symbolize_keys
     # `project_ids: null` means every project; JSON null does not survive `permit` as a key.
     attrs[:project_ids] = nil unless params[:api_token].key?(:project_ids) && !params[:api_token][:project_ids].nil?
+    attrs[:expires_on] = nil if params[:api_token][:expires_on].nil?
     token = ApiTokens.build(User.current, attrs)
     token.save!
     render json: { api_token: token.as_payload }, status: :created

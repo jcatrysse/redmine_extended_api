@@ -21,12 +21,12 @@ class SprintlyApiToken < ApplicationRecord
 
   validates :name, presence: true, length: { maximum: NAME_MAX }
   validates :token_digest, presence: true, uniqueness: true
-  validates :expires_on, presence: true
 
   before_create { self.created_on ||= Time.now }
 
   scope :active, -> { where(revoked_on: nil) }
-  scope :usable, -> { active.where('expires_on >= ?', Date.current) }
+  # `expires_on` nil: the token does not expire.
+  scope :usable, -> { active.where('expires_on IS NULL OR expires_on >= ?', Date.current) }
 
   attr_reader :token
 
@@ -45,7 +45,7 @@ class SprintlyApiToken < ApplicationRecord
   end
 
   def expired?
-    expires_on < Date.current
+    !expires_on.nil? && expires_on < Date.current
   end
 
   def revoked?

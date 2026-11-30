@@ -97,7 +97,9 @@ module RedmineExtendedApi
         name = attrs[:name].to_s.strip
         scopes = Array(attrs[:scopes]).map(&:to_s).uniq
         project_ids = attrs.key?(:project_ids) && !attrs[:project_ids].nil? ? Array(attrs[:project_ids]).map(&:to_i).uniq : nil
-        expires_on = parse_date(attrs[:expires_on])
+        # `expires_on: null` (or left out) is a token that does not expire, as the user chose.
+        never = attrs[:expires_on].nil?
+        expires_on = never ? nil : parse_date(attrs[:expires_on])
 
         errors = []
         errors << 'Name cannot be blank' if name.empty?
@@ -111,10 +113,12 @@ module RedmineExtendedApi
           errors << "Projects you are not a member of: #{foreign.join(', ')}" if foreign.any?
           errors << 'An administrator token cannot be limited to projects' if scopes.any? { |id| id.start_with?(ADMIN_PREFIX) }
         end
-        if expires_on.nil?
-          errors << 'Expiry date is invalid'
-        elsif expires_on <= Date.current || expires_on > Date.current + SprintlyApiToken::MAX_DAYS
-          errors << "Expiry date must be between tomorrow and #{SprintlyApiToken::MAX_DAYS} days from today"
+        unless never
+          if expires_on.nil?
+            errors << 'Expiry date is invalid'
+          elsif expires_on <= Date.current || expires_on > Date.current + SprintlyApiToken::MAX_DAYS
+            errors << "Expiry date must be between tomorrow and #{SprintlyApiToken::MAX_DAYS} days from today"
+          end
         end
         raise InvalidError, errors if errors.any?
 
