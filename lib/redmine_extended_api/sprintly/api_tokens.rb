@@ -140,6 +140,12 @@ module RedmineExtendedApi
       module UserPatch
         attr_accessor :sprintly_api_token
 
+        # Redmine 7.0.2 has only the writer, so `try(:oauth_scope)` in the global check read nil
+        # and let the token through; 7.0.3 adds this same reader.
+        def oauth_scope
+          @oauth_scope
+        end
+
         def sprintly_token_project_ids
           token = sprintly_api_token
           token&.restricted_to_projects? ? Array(token.project_ids) : nil
@@ -164,9 +170,14 @@ module RedmineExtendedApi
       end
 
       # Visibility queries (issues, wiki, time, projects...) go through allowed_to_condition.
+      # Redmine 7.0.2 builds it from the user's roles alone; 7.0.3 also asks the OAuth scope.
+      # Asking it here too keeps a token's lists inside what it was given on either.
       module ProjectClassPatch
         def allowed_to_condition(user, permission, options = {}, &block)
           statement = super
+          scope = user.respond_to?(:oauth_scope) ? user.oauth_scope : nil
+          return '1=0' if scope && !user.admin? && !scope.include?(permission.to_sym)
+
           ids = user.respond_to?(:sprintly_token_project_ids) ? user.sprintly_token_project_ids : nil
           return statement unless ids
 
