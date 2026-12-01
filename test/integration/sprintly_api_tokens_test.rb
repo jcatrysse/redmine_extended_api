@@ -12,7 +12,7 @@ class SprintlyApiTokensTest < Redmine::ApiTest::Base
   Store = RedmineExtendedApi::Sprintly::Store
 
   DEV = %w[issues.view issues.create issues.edit issues.add_notes wiki.view projects.view projects.create
-           sections.issues api.tokens].freeze
+           sections.issues issues.change_status api.tokens].freeze
   VIEWER = %w[issues.view wiki.view projects.view].freeze
   PASSWORDS = { 'dlopper' => 'foo' }.freeze
 
@@ -152,6 +152,30 @@ class SprintlyApiTokensTest < Redmine::ApiTest::Base
 
     get '/issues/1.json', headers: bearer(token)
     assert_response :forbidden
+  end
+
+  # Redmine 7.0.2 (the tenant image) applies the OAuth scope in User#allowed_to? only: its
+  # visibility queries ignore it and it has no `oauth_scope` reader. Lists must still obey the token.
+  test 'a token without issues.view lists no issues, whatever else it may do to them' do
+    [created_token(scopes: %w[issues.change_status], project_ids: [1]), created_token(scopes: %w[issues.change_status])].each do |token|
+      get '/issues.json?status_id=*', headers: bearer(token)
+      assert_response :forbidden
+
+      get '/projects/ecookbook/issues.json?status_id=*', headers: bearer(token)
+      assert_response :forbidden
+
+      get '/issues/1.json', headers: bearer(token)
+      assert_response :forbidden
+    end
+  end
+
+  test 'a list is narrowed to the token even where the request itself is allowed' do
+    token = created_token(scopes: %w[issues.view])
+    assert_equal [], Issue.visible(User.find(2).tap { |u| u.oauth_scope = [:view_project] }).to_a,
+                 'a user under a scope without view_issues sees no issue'
+    get '/issues.json?status_id=*', headers: bearer(token)
+    assert_response :success
+    assert_operator JSON.parse(response.body)['total_count'], :>, 0
   end
 
   test 'a token limited to projects sees nothing of the others' do
