@@ -98,6 +98,23 @@ RSpec.describe RedmineExtendedApi::CustomFields::AttributePolicy do
     end
   end
 
+  describe 'value_check' do
+    let(:field_class) { Struct.new(:field_format, :format) }
+    let(:supported) { {is_filter_supported: true, searchable_supported: true, multiple_supported: true} }
+
+    it 'is shown and assignable for a format that has the setting, and only there' do
+      policy = described_class.new(field_class.new('sql', double('Format', supported.merge(value_check: 'changed'))))
+
+      expect(policy.display_attribute?(:value_check)).to be(true)
+      expect(policy.assignable_attributes).to include(:value_check)
+
+      policy = described_class.new(field_class.new('string', double('Format', supported)))
+
+      expect(policy.display_attribute?(:value_check)).to be(false)
+      expect(policy.assignable_attributes).not_to include(:value_check)
+    end
+  end
+
   describe '#boolean_value' do
     let(:format) do
       instance_double(

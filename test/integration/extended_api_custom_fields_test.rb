@@ -6,18 +6,31 @@ require File.expand_path('../../../../test/test_helper', __dir__)
 # The depending cases run when redmine_depending_custom_fields is installed.
 class ExtendedApiCustomFieldsTest < Redmine::ApiTest::Base
   TEST_FORMAT = 'extended_api_test_enumeration'
+  TEST_CHECK_FORMAT = 'extended_api_test_check'
 
   # A format built on core's Key/Value list, like the Key/Value list (depending).
   class TestEnumerationFormat < Redmine::FieldFormat::EnumerationFormat
   end
 
+  # A format with the value_check of custom_field_sql and redmine_depending_custom_fields.
+  class TestCheckFormat < Redmine::FieldFormat::StringFormat
+    field_attributes :value_check
+
+    def value_check(custom_field)
+      custom_field.value_check || 'changed'
+    end
+  end
+  CustomField.safe_attributes 'value_check'
+
   def setup
     super
     TestEnumerationFormat.send(:add, TEST_FORMAT)
+    TestCheckFormat.send(:add, TEST_CHECK_FORMAT)
   end
 
   def teardown
     Redmine::FieldFormat.delete(TEST_FORMAT)
+    Redmine::FieldFormat.delete(TEST_CHECK_FORMAT)
     super
   end
 
@@ -211,5 +224,59 @@ class ExtendedApiCustomFieldsTest < Redmine::ApiTest::Base
     get "/extended_api/custom_fields/#{field.id}.json", headers: credentials('admin')
     assert_response :success
     assert_includes response.body, '"group_ids":[10,11]'
+  end
+
+  # The test format, and the formats of the two plugins when they are installed.
+  def value_check_formats
+    [TEST_CHECK_FORMAT] +
+      %w[sql sql_search extended_user].select { |name| Redmine::FieldFormat.find(name).respond_to?(:value_check) }
+  end
+
+  def test_value_check_on_show_and_update
+    value_check_formats.each do |format|
+      field = IssueCustomField.new(name: "Check #{format}", field_format: format)
+      field.sql = 'SELECT 1 AS value' if field.respond_to?(:sql=)
+      field.save!
+
+      get "/extended_api/custom_fields/#{field.id}.json", headers: credentials('admin')
+      assert_response :success
+      assert_equal 'changed', json['custom_field']['value_check'], format
+
+      put "/extended_api/custom_fields/#{field.id}.json",
+          params: {custom_field: {value_check: 'never'}}, headers: credentials('admin')
+      assert_response :success
+      assert_equal 'never', json['custom_field']['value_check'], format
+      assert_equal 'never', CustomField.find(field.id).value_check, format
+
+      get "/extended_api/custom_fields/#{field.id}.xml", headers: credentials('admin')
+      assert_equal 'never', parse_xml(response.body).at_xpath('/custom_field/value_check').text, format
+
+      put "/extended_api/custom_fields/#{field.id}.json",
+          params: {custom_field: {name: "Kept #{format}"}}, headers: credentials('admin')
+      assert_equal 'never', json['custom_field']['value_check'], format
+    end
+
+    plain = IssueCustomField.create!(name: 'Plain', field_format: 'string')
+    put "/extended_api/custom_fields/#{plain.id}.json",
+        params: {custom_field: {value_check: 'never'}}, headers: credentials('admin')
+    assert_response :success
+    assert_not json['custom_field'].key?('value_check')
+    assert_nil CustomField.find(plain.id).format_store['value_check']
+  end
+
+  def test_value_check_on_create
+    expected = value_check_formats.index_with('never').merge('string' => nil)
+    stored = expected.keys.index_with do |format|
+      post '/extended_api/custom_fields.json',
+           params: {type: 'IssueCustomField',
+                    custom_field: {name: "Create #{format}", field_format: format, value_check: 'never'}},
+           headers: credentials('admin')
+      assert_response :created
+      field = CustomField.find(json['custom_field']['id'])
+      assert_equal expected[format].present?, json['custom_field'].key?('value_check'), format
+      field.format_store['value_check']
+    end
+
+    assert_equal expected, stored
   end
 end

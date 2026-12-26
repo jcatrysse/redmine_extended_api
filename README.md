@@ -334,6 +334,8 @@ When the [`redmine_depending_custom_fields`](https://github.com/jcatrysse/redmin
 |---------------------------------------------|----------------|----------------------------------------------|---------------------|--------------------------------------------------------------------------------------------------------------------|
 | Manage dependency metadata on custom fields | POST/PUT/PATCH | `/extended_api/custom_fields(/:id).{format}` | Extended only (new) | Accepts `value_dependencies`, `default_value_dependencies`, `hide_when_disabled`, etc., mirroring the plugin's UI. |
 
+The Extended user format of `redmine_depending_custom_fields` and the SQL formats of `custom_field_sql` have `value_check`, which says whether the server checks the value on save: `changed` (a changed value, the default) or `never`. The answer always gives the setting in effect.
+
 ## JSON write examples
 
 The new administrative writing endpoints accept JSON or XML payloads. The snippets below provide end-to-end examples for the most common mutations, including payloads for [`redmine_depending_custom_fields`](https://github.com/jcatrysse/redmine_depending_custom_fields). Replace `https://redmine.example.com` and `<token>` with values from your environment.

@@ -223,4 +223,8 @@ api.custom_field do
   if policy.display_attribute?(:show_locked)
     api.show_locked policy.boolean_value(:show_locked, @custom_field.try(:show_locked))
   end
+
+  if policy.display_attribute?(:value_check)
+    api.value_check @custom_field.format.value_check(@custom_field)
+  end
 end

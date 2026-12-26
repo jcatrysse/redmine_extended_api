@@ -101,6 +101,7 @@ module RedmineExtendedApi
           attrs = Set.new(BASE_ASSIGNABLE_ATTRIBUTES)
           attrs.merge(format_assignable_attributes)
           attrs.merge(type_assignable_attributes)
+          attrs << :value_check if value_check_supported?
           attrs << :multiple if format_supports_multiple?
           attrs << :is_filter if filter_supported?
           attrs << :searchable if searchable_supported?
@@ -136,6 +137,7 @@ module RedmineExtendedApi
           attrs.merge(format_display_attributes)
           attrs << :enumerations if enumerations_supported?
           attrs.merge(type_display_attributes)
+          attrs << :value_check if value_check_supported?
           attrs << :multiple if format_supports_multiple?
           attrs << :is_filter if filter_supported?
           attrs << :searchable if searchable_supported?
@@ -326,6 +328,11 @@ module RedmineExtendedApi
 
       def format_supports_multiple?
         format.multiple_supported
+      end
+
+      # custom_field_sql and redmine_depending_custom_fields: whether the server checks the value.
+      def value_check_supported?
+        format.respond_to?(:value_check)
       end
 
       def issue_type?
