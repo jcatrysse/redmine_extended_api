@@ -10,7 +10,8 @@ class SprintlyIntegrationsTest < Redmine::ApiTest::Base
   Permissions = RedmineExtendedApi::Sprintly::Permissions
   Store = RedmineExtendedApi::Sprintly::Store
   MARKER = SprintlyIntegrationsController::INTEGRATION_MARKER
-  GQ = 'AQIDBAUGBwgJCgsMj4GjiKuxk2acvrjwzl8fnPj6sMZLLlg='
+  GQ = 'SCV2AQIDBAUGBwgJCgsMj4GjiKuxk2acvrjwzl8fnPj6sMZL'
+  LEGACY_GQ = 'AQIDBAUGBwgJCgsMj4GjiKuxk2acvrjwzl8fnPj6sMZLLlg='
 
   PASSWORDS = { 'dlopper' => 'foo' }.freeze
 
@@ -96,14 +97,14 @@ class SprintlyIntegrationsTest < Redmine::ApiTest::Base
   def test_the_same_name_in_another_project_shares_the_field_with_its_own_value
     add
     first = json['integration']
-    add project: 'onlinestore', gq: 'b3RoZXItcHJvamVjdC10b2tlbg=='
+    add project: 'onlinestore', gq: 'SCV2b3RoZXItcHJvamVjdC10b2tlbg=='
     assert_response :created
     second = json['integration']
 
     assert_equal first['field_id'], second['field_id']
     refute_equal first['id'], second['id']
     assert_equal GQ, stored('cort-github')['gq']
-    assert_equal 'b3RoZXItcHJvamVjdC10b2tlbg==', stored('cort-github', project_id: 2)['gq']
+    assert_equal 'SCV2b3RoZXItcHJvamVjdC10b2tlbg==', stored('cort-github', project_id: 2)['gq']
   end
 
   def test_a_project_cannot_have_two_integrations_of_one_name
@@ -125,7 +126,8 @@ class SprintlyIntegrationsTest < Redmine::ApiTest::Base
     { { name: '  ' } => 'name is missing',
       { name: 'x' * 31 } => 'longer than 30',
       { provider: 'Git Hub!' } => 'provider is invalid',
-      { gq: 'short' } => 'gq is invalid',
+      { gq: LEGACY_GQ } => 'gq is invalid',
+      { gq: 'SCV2short' } => 'gq is invalid',
       { gq: 'not base64 at all, has spaces' } => 'gq is invalid' }.each do |attrs, message|
       add(**attrs)
       assert_response :unprocessable_entity, attrs.inspect
@@ -149,9 +151,9 @@ class SprintlyIntegrationsTest < Redmine::ApiTest::Base
     assert_equal false, json['integration']['enable']
     assert_equal [false, GQ], stored('cort-github').values_at('enable', 'gq')
 
-    change id, { gq: 'bmV3LXNlYWxlZC10b2tlbi12YWx1ZQ==' }
+    change id, { gq: 'SCV2bmV3LXNlYWxlZC10b2tlbi12YWx1ZQ==' }
     assert_response :success
-    assert_equal ['bmV3LXNlYWxlZC10b2tlbi12YWx1ZQ==', false], stored('cort-github').values_at('gq', 'enable')
+    assert_equal ['SCV2bmV3LXNlYWxlZC10b2tlbi12YWx1ZQ==', false], stored('cort-github').values_at('gq', 'enable')
     assert_equal id, stored('cort-github')['id']
 
     change id, { gq: 'bad token' }
@@ -159,6 +161,27 @@ class SprintlyIntegrationsTest < Redmine::ApiTest::Base
 
     change 'no-such-id', { enable: true }
     assert_response :not_found
+  end
+
+  # SPR-4725: a token sealed with the tracker's domain was readable by every member of the project.
+  def test_a_token_saved_under_the_old_seal_is_listed_as_exposed_until_it_is_replaced
+    add
+    id = json['integration']['id']
+    assert_equal false, json['integration']['exposed']
+
+    field = ProjectCustomField.find_by!(name: 'cort-github')
+    CustomValue.find_by!(customized_type: 'Project', customized_id: 1, custom_field_id: field.id)
+               .update!(value: stored('cort-github').merge('gq' => LEGACY_GQ).to_json)
+    list
+    assert_equal [true], json['integrations'].map { |i| i['exposed'] }
+
+    change id, { enable: false }
+    assert_response :success
+    assert_equal [LEGACY_GQ, true], [stored('cort-github')['gq'], json['integration']['exposed']]
+
+    change id, { gq: GQ }
+    assert_response :success
+    assert_equal false, json['integration']['exposed']
   end
 
   def test_removing_keeps_the_field_while_another_project_uses_it
