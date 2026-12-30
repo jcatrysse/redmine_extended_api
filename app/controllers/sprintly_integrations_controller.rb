@@ -14,10 +14,13 @@ require 'securerandom'
 # field serves every project that names an integration the same; a project without a value has
 # no such integration. The fields carry INTEGRATION_MARKER as their description, which is how the
 # SPA hides them from the custom field admin and this controller refuses a name already taken by
-# an ordinary field. They are `visible`: the service asks the tracker with the user's own token.
+# an ordinary field. They are `visible`: the service asks the tracker with the user's own token, so
+# every member of the project can read the value. That is why `gq` is only taken sealed to the
+# service's public key (SPR-4725): values saved before were sealed with the tracker's domain, which
+# anyone can undo — they still work, but are listed as `exposed` until the token is replaced.
 #
 #   GET    /sprintly/projects/:project_id/integrations.json
-#     → { "integrations": [{ "id", "name", "provider", "enable", "field_id" }, …] }  (no gq)
+#     → { "integrations": [{ "id", "name", "provider", "enable", "field_id", "exposed" }, …] }  (no gq)
 #   POST   /sprintly/projects/:project_id/integrations.json  { "integration": { name, provider, gq, enable } }
 #     → 201 { "integration": {…} }
 #   PUT    /sprintly/projects/:project_id/integrations/:id.json  { "integration": { gq?, enable? } }
@@ -34,7 +37,8 @@ class SprintlyIntegrationsController < ApplicationController
 
   INTEGRATION_MARKER = 'sprintly:vcs-integration'
   PROVIDER_FORMAT = /\A[a-z0-9_-]{1,30}\z/
-  GQ_FORMAT = %r{\A[A-Za-z0-9+/]+={0,2}\z}
+  SEAL_PREFIX = 'SCV2'
+  GQ_FORMAT = %r{\A#{SEAL_PREFIX}[A-Za-z0-9+/]+={0,2}\z}
   NAME_MAX = 30
   GQ_MAX = 4096
 
@@ -189,7 +193,8 @@ class SprintlyIntegrationsController < ApplicationController
   end
 
   def view((field, entry))
-    { id: entry['id'], name: entry['name'], provider: entry['provider'], enable: entry['enable'], field_id: field.id }
+    { id: entry['id'], name: entry['name'], provider: entry['provider'], enable: entry['enable'], field_id: field.id,
+      exposed: !entry['gq'].start_with?(SEAL_PREFIX) }
   end
 
   def valid_gq?(gq)
